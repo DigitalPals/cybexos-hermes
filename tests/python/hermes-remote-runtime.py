@@ -3,7 +3,7 @@
 
 The fake HTTP server deliberately implements the small subset of the official
 WebUI API used by the menubar bridge.  The test drives that adapter only through
-the bridge's loopback JSON-RPC WebSocket, including its SSE relay.
+the bridge's private JSON-RPC Unix socket, including its SSE relay.
 """
 
 from __future__ import annotations
