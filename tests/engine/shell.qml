@@ -15,6 +15,7 @@ ShellRoot {
     property int stage: 0
     property bool finished: false
     property string shots: Quickshell.env("HERMES_ENGINE_SHOTS") || ""
+    readonly property bool signedIn: Quickshell.env("HERMES_ENGINE_SIGNED_IN") === "1"
 
     function done(ok, detail) {
         if (finished)
@@ -83,6 +84,9 @@ ShellRoot {
                 root.stage = 1;
             } else if (root.stage === 1) {
                 if (widget.connectionState !== "connected" || !widget.bridgeReady)
+                    return;
+                // check.py signs in through the socket; wait for the chip.
+                if (root.signedIn && /sign in|checking|starting/.test(widget.chipLabel))
                     return;
                 console.warn("HERMES_ENGINE chip label: " + widget.chipLabel);
                 root.shoot("bar");

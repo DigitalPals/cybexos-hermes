@@ -28,8 +28,11 @@ import shutil
 import signal
 import subprocess
 import sys
+import socket
 import tempfile
+import threading
 import time
+import importlib.util
 
 PLUGIN = Path(__file__).resolve().parents[2]
 PLUGIN_ID = "digitalpals.hermes"
@@ -74,6 +77,50 @@ def end_session(process: subprocess.Popen) -> None:
         time.sleep(0.05)
 
 
+def load_fake_webui():
+    """The fake Hermes WebUI from the bridge's remote-runtime test."""
+    path = PLUGIN / "tests/python/hermes-remote-runtime.py"
+    spec = importlib.util.spec_from_file_location("hermes_engine_fake_webui", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def sign_in(socket_path: Path, url: str, password: str, result: dict) -> None:
+    """Sign in through the bridge socket, as the widget's form does."""
+    deadline = time.monotonic() + 40
+    while time.monotonic() < deadline:
+        try:
+            client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            client.settimeout(15)
+            client.connect(str(socket_path))
+            break
+        except OSError:
+            client.close()
+            time.sleep(0.2)
+    else:
+        result["error"] = "bridge socket never appeared"
+        return
+    with client:
+        frame = {"jsonrpc": "2.0", "id": "engine-login", "method": "remote.login",
+                 "params": {"url": url, "password": password}}
+        client.sendall(json.dumps(frame).encode() + b"\n")
+        buffer = b""
+        while True:
+            chunk = client.recv(65536)
+            if not chunk:
+                result["error"] = "bridge closed the socket"
+                return
+            buffer += chunk
+            while b"\n" in buffer:
+                line, buffer = buffer.split(b"\n", 1)
+                reply = json.loads(line)
+                if reply.get("id") == "engine-login":
+                    result["reply"] = reply
+                    return
+
+
 def copy_package(destination: Path) -> None:
     ignore = shutil.ignore_patterns(".git", "__pycache__", "*.pyc")
     shutil.copytree(PLUGIN, destination, ignore=ignore)
@@ -87,6 +134,8 @@ def main() -> int:
     parser.add_argument("--shots", type=Path, default=None,
                         help="save bar.png and popover.png here")
     parser.add_argument("--timeout", type=float, default=60)
+    parser.add_argument("--signed-in", action="store_true",
+                        help="sign in to a fake Hermes WebUI with two conversations")
     args = parser.parse_args()
     shell = args.cybexos.resolve() / "desktop/quickshell"
     helper = shell / "scripts/user-plugins.py"
@@ -156,7 +205,21 @@ def main() -> int:
         if shots:
             shots.mkdir(parents=True, exist_ok=True)
         run_env = dict(env, OMARCHY_PATH=str(runtime / "compat/omarchy"),
-                       HERMES_ENGINE_SHOTS=str(shots or ""))
+                       HERMES_ENGINE_SHOTS=str(shots or ""),
+                       HERMES_ENGINE_SIGNED_IN="1" if args.signed_in else "")
+        login: dict = {}
+        if args.signed_in:
+            fake = load_fake_webui()
+            fake.FAKE.create_session("Plan the plugin split", [
+                {"role": "user", "content": "Which widgets leave the shell?"},
+                {"role": "assistant", "content": "Hermes, T3 Code, Model Usage, Fusebox, "
+                 "Remote Server and GitHub become plugins."}])
+            fake.FAKE.create_session("Release notes", [
+                {"role": "user", "content": "Draft the notes for the next beta."}])
+            server = stack.enter_context(fake.RunningServer())
+            threading.Thread(target=sign_in, daemon=True, args=(
+                base / "run/cybexos-hermes/bridge.sock", server.url,
+                fake.FAKE.password, login)).start()
         process = subprocess.Popen([*dbus_session(), "qs", "--no-color", "-p",
                                     str(runtime)], env=run_env, stdout=subprocess.PIPE,
                                    stderr=subprocess.STDOUT, text=True, start_new_session=True)
@@ -189,6 +252,11 @@ def main() -> int:
             print(f"bridge processes survived the session: {bridges}", file=sys.stderr)
             passed = False
         print(f"socket directory after the session: {leftover}")
+        if args.signed_in:
+            reply = login.get("reply", {})
+            print(f"sign-in through the socket: {reply.get('result', {}).get('state') or login}")
+            if reply.get("result", {}).get("state") != "connected":
+                passed = False
         print("PASS" if passed else "FAIL")
         return 0 if passed else 1
 
