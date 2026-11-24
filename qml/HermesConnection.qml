@@ -122,7 +122,9 @@ Singleton {
             bridgeProblem = "";
         }
         bridgeRestartSecs = 2;
-        if (enabled && !bridgeProcess.running && !bridgeRestart.running)
+        // Asked now: a restart still waiting out its backoff starts at once.
+        bridgeRestart.stop();
+        if (enabled && !bridgeProcess.running)
             bridgeProcess.running = true;
         if (enabled)
             connectDelay.restart();

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "digitalpals.hermes",
   "name": "Hermes Agent",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "DigitalPals",
   "license": "MIT",
   "description": "A menubar client for a remote Hermes Agent WebUI: live activity in the bar, and a popover with your conversations, streaming chat, tool activity, approvals, model choice and file attachments. Sign in with the WebUI's URL and password; a small bundled bridge keeps the session cookie private to your account.",

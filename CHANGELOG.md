@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1 — 2026-11-25
+
+- Reconnect starts the bridge at once, also while a restart after a crash
+  is still waiting out its backoff.
+
 ## 1.0.0 — 2026-11-24
 
 First release as a plugin. Until now Hermes was a built-in Cybex OS widget.

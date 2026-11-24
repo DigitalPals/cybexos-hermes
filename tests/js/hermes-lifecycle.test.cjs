@@ -102,6 +102,9 @@ test("the client resets its backoff only after the link has stayed up", () => {
         assert.match(blockAfter(connection, fn), /stableTimer\.stop\(\);/, fn);
     assert.match(blockAfter(connection, "function reconnect()"), /retrySecs = 2;/,
         "an explicit reconnect still starts over");
+    // ...and starts the bridge now rather than after a pending restart's backoff.
+    assert.match(blockAfter(connection, "function reconnect()"),
+        /bridgeRestart\.stop\(\);\s*if \(enabled && !bridgeProcess\.running\)\s*bridgeProcess\.running = true;/);
 });
 
 test("frames are one JSON object per line", () => {
