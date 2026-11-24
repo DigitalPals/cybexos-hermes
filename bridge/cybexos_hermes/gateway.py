@@ -16,10 +16,21 @@ from urllib.request import (
     urlopen,
 )
 
-import websockets
-from websockets.asyncio.client import ClientConnection
-from websockets.asyncio.server import ServerConnection
-from websockets.exceptions import ConnectionClosed
+from .transport import ConnectionClosed as LocalConnectionClosed, LineConnection
+
+# Only the optional local ``hermes serve`` adapter speaks WebSocket. The
+# plugin always runs the bridge with --remote-only, which needs nothing but
+# the standard library, so the package is imported only when it is installed.
+try:
+    import websockets
+    from websockets.asyncio.client import ClientConnection
+    from websockets.exceptions import ConnectionClosed as _UpstreamClosed
+except ImportError:  # pragma: no cover - depends on the machine
+    websockets = None  # type: ignore[assignment]
+    ClientConnection = Any  # type: ignore[assignment,misc]
+    _UpstreamClosed = LocalConnectionClosed  # type: ignore[assignment,misc]
+
+ConnectionClosed = (LocalConnectionClosed, _UpstreamClosed)
 
 
 from .protocol import (
@@ -45,7 +56,7 @@ class LocalClient:
     reconnects and reconciles through its normal hello/list/history path.
     """
 
-    websocket: ServerConnection
+    websocket: LineConnection
     tasks: set[asyncio.Task[Any]] = field(default_factory=set)
     backlog: int = MAX_CLIENT_BACKLOG
     closed: bool = False
@@ -294,6 +305,10 @@ class HermesGateway:
             receiver: asyncio.Task[Any] | None = None
             heartbeat: asyncio.Task[Any] | None = None
             try:
+                if websockets is None:
+                    raise RuntimeError(
+                        "the local Hermes backend needs python3-websockets"
+                    )
                 token = await asyncio.to_thread(self._fetch_token)
                 websocket_url = self._websocket_url(token)
                 async with websockets.connect(

@@ -12,9 +12,12 @@ Downstream frames are JSON-RPC 2.0.  Notifications always have this shape::
     {"jsonrpc":"2.0", "method":"event",
      "params":{"type":"message.delta", "payload":{...}}}
 
-The listener is intentionally restricted to a loopback address and has no
-authentication. Remote WebUI cookies stay inside the bridge and local upstream
-tokens, when enabled, are never persisted or sent downstream.
+The shell connects over a private Unix socket in ``$XDG_RUNTIME_DIR``
+(directory 0700, socket 0600, peer UID checked), one JSON frame per line; see
+``cybexos_hermes/transport.py``. There is no TCP listener, so web pages in a
+browser cannot reach the bridge. Remote WebUI cookies stay inside the bridge
+and local upstream tokens, when enabled, are never persisted or sent
+downstream.
 """
 
 from __future__ import annotations
@@ -39,9 +42,12 @@ from typing import Any, Awaitable, Callable
 from urllib.parse import quote, urlparse
 import uuid
 
-import websockets
-from websockets.asyncio.server import ServerConnection
-from websockets.exceptions import ConnectionClosed
+# The plugin runs this file with ``python3 -I`` (no PYTHONPATH, no user site
+# packages), which also leaves the script's own directory off sys.path.
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
 
 
 from cybexos_hermes.protocol import (
@@ -100,10 +106,18 @@ from cybexos_hermes.registry import (
     default_conversations as default_conversations,
     ConversationRegistry as ConversationRegistry,
 )
+from cybexos_hermes.transport import (
+    LineConnection,
+    TransportError,
+    UnixServer,
+    default_socket_path,
+    watch_parent_stdin,
+)
 from cybexos_hermes.gateway import (
     LocalClient as LocalClient,
     PendingUpstream as PendingUpstream,
     HermesGateway as HermesGateway,
+    ConnectionClosed as ConnectionClosed,
 )
 
 
@@ -395,16 +409,9 @@ class HermesBridge:
             )
         return features
 
-    async def client_handler(self, websocket: ServerConnection) -> None:
-        request_path = getattr(getattr(websocket, "request", None), "path", "")
-        if request_path.split("?", 1)[0] != DEFAULT_PATH:
-            await websocket.close(code=1008, reason="use /ws")
-            return
-        remote = getattr(websocket, "remote_address", None)
-        if remote and not is_loopback(str(remote[0])):
-            await websocket.close(code=1008, reason="loopback clients only")
-            return
-
+    async def client_handler(self, websocket: LineConnection) -> None:
+        # Access control happens before this point: the Unix socket is
+        # private to its owner and UnixServer checks the peer's UID.
         client = LocalClient(websocket)
         client.start()
         self.clients.add(client)
@@ -456,12 +463,12 @@ class HermesBridge:
                 await client.send(rpc_result(request_id, result))
         except RpcFault as fault:
             if request_id is not None:
-                with suppress(ConnectionClosed):
+                with suppress(*ConnectionClosed):
                     await client.send(rpc_error(request_id, fault))
         except Exception:
             LOG.exception("local RPC %s failed", method)
             if request_id is not None:
-                with suppress(ConnectionClosed):
+                with suppress(*ConnectionClosed):
                     await client.send(
                         rpc_error(request_id, RpcFault(-32603, "Internal error"))
                     )
@@ -5093,8 +5100,12 @@ def remote_auth_path(argument: str | None, registry_path: Path) -> Path:
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--listen", default=DEFAULT_LISTEN)
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument(
+        "--socket",
+        default=None,
+        help="private Unix socket to serve (default: "
+        "$XDG_RUNTIME_DIR/cybexos-hermes/bridge.sock)",
+    )
     parser.add_argument("--upstream", default=DEFAULT_UPSTREAM)
     parser.add_argument(
         "--remote-only",
@@ -5103,19 +5114,36 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     )
     parser.add_argument("--state", default=None)
     parser.add_argument("--remote-auth-state", default=None)
+    parser.add_argument(
+        "--exit-with-stdin",
+        action="store_true",
+        help="stop when stdin closes (the plugin keeps a pipe open for the shell's lifetime)",
+    )
     parser.add_argument("--verbose", action="store_true")
     return parser.parse_args(argv)
 
 
 async def async_main(args: argparse.Namespace) -> None:
-    if not is_loopback(args.listen):
-        raise SystemExit("refusing non-loopback --listen address")
-    if not 1 <= args.port <= 65535:
-        raise SystemExit("--port must be between 1 and 65535")
+    try:
+        socket_path = (
+            Path(args.socket).expanduser() if args.socket else default_socket_path()
+        )
+    except TransportError as exc:
+        raise SystemExit(str(exc)) from None
 
     registry = ConversationRegistry(state_path(args.state))
     # Materialize a private cache file before accepting local clients.
     registry.save()
+
+    server = UnixServer(
+        socket_path, lambda connection: bridge.client_handler(connection),
+        MAX_DOWNSTREAM_MESSAGE,
+    )
+    try:
+        await server.start()
+    except (TransportError, OSError) as exc:
+        raise SystemExit(f"cannot listen on {socket_path}: {exc}") from None
+
     bridge = HermesBridge(
         registry,
         args.upstream,
@@ -5126,27 +5154,23 @@ async def async_main(args: argparse.Namespace) -> None:
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
-    for signum in (signal.SIGINT, signal.SIGTERM):
+    for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         with suppress(NotImplementedError):
             loop.add_signal_handler(signum, stop.set)
+    stdin_watch: asyncio.Task[Any] | None = None
+    if args.exit_with_stdin:
+        stdin_watch = asyncio.create_task(watch_parent_stdin(stop), name="hermes-stdin")
 
-    async with websockets.serve(
-        bridge.client_handler,
-        args.listen,
-        args.port,
-        max_size=MAX_DOWNSTREAM_MESSAGE,
-        ping_interval=20,
-        ping_timeout=45,
-        close_timeout=5,
-    ):
-        LOG.info(
-            "Hermes menubar bridge listening on ws://%s:%d%s",
-            args.listen,
-            args.port,
-            DEFAULT_PATH,
-        )
+    LOG.info("Hermes menubar bridge listening on %s", socket_path)
+    # The plugin waits for this line before it connects.
+    print(f"READY {socket_path}", flush=True)
+    try:
         await stop.wait()
-    await bridge.stop()
+    finally:
+        if stdin_watch is not None:
+            stdin_watch.cancel()
+        await server.stop()
+        await bridge.stop()
 
 
 def main(argv: list[str] | None = None) -> int:
