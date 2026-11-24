@@ -23,7 +23,7 @@ ShellRoot {
         finished = true;
         console.warn("HERMES_ENGINE " + (ok ? "pass " : "fail ") + detail);
         Quickshell.execDetached(["bash", "-c",
-            "sleep 0.3; kill -TERM -- \"$1\"", "bash", String(Quickshell.processId)]);
+            "sleep 1; kill -TERM -- \"$1\"", "bash", String(Quickshell.processId)]);
     }
 
     function hosts() {
