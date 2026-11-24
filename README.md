@@ -126,9 +126,9 @@ curl -fsS "${HERMES_WEBUI_ORIGIN%/}/api/auth/status" | jq
 ```
 
 The chip says **needs Python** when `python3` is missing or older than 3.11;
-install it, then open the popover again or press its Refresh button. A healthy password-protected
-WebUI reports `auth_enabled: true` and `logged_in: false` to the public status
-request until you sign in.
+install it, then open the popover again or press its Refresh button. A healthy
+password-protected WebUI reports `auth_enabled: true` and `logged_in: false`
+to the public status request until you sign in.
 
 The remote WebUI must keep gateway-backed chat enabled. On the WebUI host:
 
