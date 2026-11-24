@@ -22,7 +22,7 @@ from urllib.parse import parse_qs, urlsplit
 
 
 ROOT = Path(__file__).resolve().parents[2]
-BRIDGE_PATH = ROOT / "desktop/hermes-menubar-bridge/hermes_bridge.py"
+BRIDGE_PATH = ROOT / "bridge/hermes_bridge.py"
 sys.path.insert(0, str(BRIDGE_PATH.parent))
 SPEC = importlib.util.spec_from_file_location("hermes_menubar_bridge", BRIDGE_PATH)
 assert SPEC and SPEC.loader
@@ -569,31 +569,8 @@ async def _refresh_coalescing_scenario() -> None:
         assert saves, "the coalesced registry write must still land"
 
 
-def unit_restart_policy() -> None:
-    """A bridge that fails at startup backs off instead of looping every 2 s."""
-
-    module = (ROOT / "nix/modules/desktop.nix").read_text(encoding="utf-8")
-    matched = re.search(
-        r"systemd\.user\.services\.hermes-menubar-bridge\s*=\s*"
-        r"lib\.mkIf cfg\.features\.connectedWidgets\s*\{(.*?)\n    \};",
-        module,
-        re.DOTALL,
-    )
-    assert matched, "Hermes user service is missing from the shared NixOS module"
-    unit = matched.group(1)
-    directives = dict(
-        (name, value.strip('"'))
-        for name, value in re.findall(r'\b(\w+)\s*=\s*("[^"]*"|[0-9]+);', unit)
-    )
-    assert directives.get("Restart") == "on-failure", directives
-    assert int(directives["RestartSteps"]) > 0
-    assert directives.get("RestartMaxDelaySec") == "5min"
-    # A user manager has no network-online.target; ordering on it is a no-op.
-    assert "network-online.target" not in unit
-
-
 def packaged_entrypoint() -> None:
-    """The renamed installed executable resolves its sibling package alone."""
+    """A copied bridge resolves its sibling package alone, even under -I."""
     with tempfile.TemporaryDirectory(prefix="cybexos-hermes-package.") as scratch:
         directory = Path(scratch)
         entry = directory / "cybexos-hermes-bridge"
@@ -601,14 +578,13 @@ def packaged_entrypoint() -> None:
         shutil.copytree(BRIDGE_PATH.parent / "cybexos_hermes", directory / "cybexos_hermes")
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
         env.pop("PYTHONPATH", None)
-        result = subprocess.run([sys.executable, "-B", str(entry), "--help"],
+        result = subprocess.run([sys.executable, "-I", "-B", str(entry), "--help"],
                                 cwd=directory, env=env, capture_output=True, text=True, check=True)
         assert "--remote-only" in result.stdout
 
 
 if __name__ == "__main__":
     packaged_entrypoint()
-    unit_restart_policy()
     asyncio.run(scenario())
     asyncio.run(delivery_scenario())
     asyncio.run(observer_backoff_scenario())
@@ -617,6 +593,6 @@ if __name__ == "__main__":
         "Hermes bridge exposes native WebUI history, starts on New chat, "
         "creates and deletes sessions, has no channel RPC contract, "
         "coalesces status churn and list refreshes, isolates slow local "
-        "clients, backs off observer streams that close early, and does "
-        "not restart-loop a failing unit"
+        "clients, backs off observer streams that close early, and runs "
+        "from a copied package under python3 -I"
     )

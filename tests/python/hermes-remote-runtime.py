@@ -9,7 +9,7 @@ the bridge's loopback JSON-RPC WebSocket, including its SSE relay.
 from __future__ import annotations
 
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from email import policy
 from email.parser import BytesParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -24,11 +24,10 @@ import time
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-import websockets
 
 
 ROOT = Path(__file__).resolve().parents[2]
-BRIDGE_PATH = ROOT / "desktop/hermes-menubar-bridge/hermes_bridge.py"
+BRIDGE_PATH = ROOT / "bridge/hermes_bridge.py"
 sys.path.insert(0, str(BRIDGE_PATH.parent))
 SPEC = importlib.util.spec_from_file_location(
     "hermes_remote_runtime_fixture", BRIDGE_PATH
@@ -932,6 +931,53 @@ class RunningServer:
         self.thread.join(timeout=5)
 
 
+class UnixClient:
+    """The shell's side of the bridge socket: one JSON frame per line."""
+
+    def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        self.reader = reader
+        self.writer = writer
+
+    async def send(self, text: str) -> None:
+        self.writer.write(text.encode("utf-8") + b"\n")
+        await self.writer.drain()
+
+    async def recv(self) -> str:
+        line = await self.reader.readline()
+        if not line:
+            raise ConnectionError("bridge closed the socket")
+        return line.decode("utf-8")
+
+
+@asynccontextmanager
+async def serve_bridge(bridge: Any, root: Path) -> Any:
+    runtime = root / "runtime"
+    runtime.mkdir(mode=0o700, exist_ok=True)
+    server = BRIDGE.UnixServer(
+        runtime / "cybexos-hermes" / "bridge.sock",
+        bridge.client_handler,
+        BRIDGE.MAX_DOWNSTREAM_MESSAGE,
+    )
+    await server.start(lock_timeout=5)
+    try:
+        yield server.path
+    finally:
+        await server.stop()
+
+
+@asynccontextmanager
+async def unix_client(path: Path) -> Any:
+    reader, writer = await asyncio.open_unix_connection(
+        str(path), limit=64 * 1024 * 1024
+    )
+    try:
+        yield UnixClient(reader, writer)
+    finally:
+        writer.close()
+        with suppress(Exception):
+            await writer.wait_closed()
+
+
 @asynccontextmanager
 async def bridge_lifetime(bridge: Any) -> Any:
     try:
@@ -1117,13 +1163,10 @@ async def scenario() -> None:
 
             bridge.gateway.request = reject_local_gateway
 
-            async with bridge_lifetime(bridge), websockets.serve(
-                bridge.client_handler, "127.0.0.1", 0
-            ) as downstream:
-                port = downstream.sockets[0].getsockname()[1]
-                async with websockets.connect(
-                    f"ws://127.0.0.1:{port}/ws"
-                ) as client:
+            async with bridge_lifetime(bridge), serve_bridge(
+                bridge, temporary_path
+            ) as socket_path:
+                async with unix_client(socket_path) as client:
                     events: list[dict[str, Any]] = []
 
                     hello = await rpc(
