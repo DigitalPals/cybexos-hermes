@@ -132,8 +132,8 @@ test("conversation sorting uses the precomputed numeric key", () => {
 });
 
 test("streaming updates the visible transcript in place", () => {
-    const conversations = read("Common/HermesConversations.qml");
-    const transcript = read("Popovers/HermesTranscript.qml");
+    const conversations = read("HermesConversations.qml");
+    const transcript = read("HermesTranscript.qml");
 
     // No per-token reassign of the whole transcript map.
     const messageBranch = conversations.slice(
@@ -155,8 +155,8 @@ test("streaming updates the visible transcript in place", () => {
 });
 
 test("the attachment picker outlives the popover", () => {
-    const facade = read("Common/Hermes.qml");
-    const composer = read("Popovers/HermesComposer.qml");
+    const facade = read("Hermes.qml");
+    const composer = read("HermesComposer.qml");
     assert.match(facade, /"zenity", "--file-selection", "--multiple"/);
     assert.match(facade, /function pickAttachments\(conversationId\)/);
     assert.doesNotMatch(composer, /\bProcess\s*\{/);

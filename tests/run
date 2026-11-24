@@ -1,0 +1,17 @@
+#!/usr/bin/env sh
+# Run every test that needs no Cybex OS internals: the bridge's Python tests
+# (python3 3.11+, standard library only) and the QML helper/structure tests
+# (Node 20+). The real-engine check needs a Cybex OS checkout; see
+# tests/engine/check.py.
+set -eu
+cd "$(dirname "$0")/.."
+status=0
+for test in tests/python/test_transport.py tests/python/hermes-bridge.py \
+        tests/python/hermes-webui-auth.py tests/python/hermes-remote-runtime.py; do
+    printf '== %s\n' "$test"
+    python3 -I -B "$test" || status=1
+done
+printf '== node --test tests/js\n'
+node --test tests/js/*.test.cjs || status=1
+if [ "$status" -eq 0 ]; then echo "All tests passed"; else echo "Some tests failed" >&2; fi
+exit "$status"

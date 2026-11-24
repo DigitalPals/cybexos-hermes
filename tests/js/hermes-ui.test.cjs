@@ -6,8 +6,6 @@ const path = require("node:path");
 const { shellDir, load } = require("./shell.cjs");
 
 const repo = path.resolve(__dirname, "../..");
-const SettingsHelpers = load("SettingsHelpers.js");
-const PanelRegistry = load("PanelRegistryData.js");
 
 function shellPath(relative) {
     return path.join(shellDir, relative);
@@ -21,60 +19,38 @@ function readRepo(relative) {
     return untranslated(fs.readFileSync(path.join(repo, relative), "utf8"));
 }
 
-test("Hermes is one configurable chip and one registry-owned popover", () => {
-    const defaults = SettingsHelpers.defaults();
-    const right = defaults.mods.right.map(module => module.id);
-    assert.equal(right[right.indexOf("t3") + 1], "hermes");
-    assert.equal(SettingsHelpers.moduleGroup("hermes"), "chip");
-    assert.ok(SettingsHelpers.DETAIL_IDS.includes("hermes"));
-    assert.deepEqual(defaults.modOpts.hermes,
-        { showLabel: true, activityDetail: "verb" });
-    assert.deepEqual(PanelRegistry.byName("hermes"), {
-        name: "hermes", island: "right", moduleId: "hermes",
-        source: "Popovers/HermesPopover.qml"
-    });
+test("Hermes is one configurable chip with the built-in's settings", () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(repo, "manifest.json"), "utf8"));
+    assert.equal(manifest.id, "digitalpals.hermes");
+    assert.deepEqual(manifest.kinds, ["bar-widget"]);
+    assert.deepEqual(manifest.entryPoints, { barWidget: "Widget.qml" });
+    assert.equal(manifest.barWidget.allowMultiple, false);
+    assert.deepEqual(manifest.barWidget.defaults, { showLabel: true, activityDetail: "verb" });
+    const schema = Object.fromEntries(manifest.barWidget.schema.map(entry => [entry.key, entry]));
+    assert.equal(schema.showLabel.type, "boolean");
+    assert.equal(schema.showLabel.defaultValue, true);
+    assert.equal(schema.activityDetail.type, "enum");
+    assert.equal(schema.activityDetail.defaultValue, "verb");
+    assert.deepEqual(schema.activityDetail.options.map(option => option.value),
+        ["full", "verb", "generic"]);
 
-    const bar = read("Bar/Bar.qml");
-    const module = read("Bar/Modules/Hermes.qml");
-    assert.match(bar, /hermes:\s*"Modules\/Hermes\.qml"/);
-    assert.match(module, /moduleId:\s*"hermes"/);
-    assert.match(module, /HermesChip\s*\{/);
-    assert.match(module, /panelName:\s*"hermes"/);
+    const widget = readRepo("Widget.qml");
+    assert.match(widget, /HermesChip \{/);
+    assert.match(widget, /displayMode: root\.showLabel \? 2 : 0/);
+    assert.match(widget, /Ui\.KeyboardPanel \{/);
+    assert.match(widget, /sourceComponent: HermesPopover \{/);
 });
 
-test("responsive chip measurements survive their compact state", () => {
-    const bar = read("Bar/Bar.qml");
-    const hermes = read("Bar/HermesChip.qml");
-    const t3 = read("Bar/T3Chip.qml");
-    const github = read("Bar/Modules/GitHub.qml");
-    const clock = read("Bar/Modules/Clock.qml");
-
-    for (const [name, chip] of [["Hermes", hermes], ["T3", t3]]) {
-        assert.match(chip,
-            /detailSaving:\s*labelText\.implicitWidth\s*\+\s*spacing/,
-            `${name} must retain its expanded measurement while compact`);
-        assert.doesNotMatch(chip,
-            /detailSaving:\s*labelText\.visible/,
-            `${name} must not erase its saving when its label is hidden`);
-    }
-    assert.match(github,
-        /detailSaving:\s*detailAvailable[\s\S]{0,80}?countLabel\.implicitWidth/);
-    assert.doesNotMatch(github,
-        /detailSaving:\s*countLabel\.visible/);
-    assert.match(clock,
-        /detailSaving:\s*Settings\.modOpts\.clock\.showDate/);
-    assert.doesNotMatch(clock, /detailSaving:\s*showDate\s*\?/);
-    assert.match(bar,
-        /id:\s*fitTimer[\s\S]{0,600}?interval:\s*Math\.max\(1,\s*Theme\.expandDuration\s*\+\s*20\)/,
-        "fit decisions must wait for animated widths to settle");
-    assert.doesNotMatch(bar,
-        /id:\s*fitTimer[\s\S]{0,120}?interval:\s*0/);
+test("the chip keeps its expanded measurement while compact", () => {
+    const hermes = read("HermesChip.qml");
+    assert.match(hermes, /detailSaving:\s*labelText\.implicitWidth\s*\+\s*spacing/);
+    assert.doesNotMatch(hermes, /detailSaving:\s*labelText\.visible/);
 });
 
 test("the menubar projects priority conversation activity", () => {
-    const chip = read("Bar/HermesChip.qml");
-    const facade = read("Common/Hermes.qml");
-    const helpers = read("Common/HermesHelpers.js");
+    const chip = read("HermesChip.qml");
+    const facade = read("Hermes.qml");
+    const helpers = read("HermesHelpers.js");
 
     assert.ok(chip.indexOf("Hermes.attentionCount > 0")
         < chip.indexOf("Hermes.errorCount > 0"));
@@ -93,13 +69,12 @@ test("the menubar projects priority conversation activity", () => {
 });
 
 test("the transport reconciles native WebUI conversations without replaying prompts", () => {
-    const connection = read("Common/HermesConnection.qml");
-    const rpc = read("Common/HermesRpc.qml");
-    const conversations = read("Common/HermesConversations.qml");
-    const facade = read("Common/Hermes.qml");
+    const connection = read("HermesConnection.qml");
+    const rpc = read("HermesRpc.qml");
+    const conversations = read("HermesConversations.qml");
+    const facade = read("Hermes.qml");
 
-    assert.match(connection, /"ws:\/\/127\.0\.0\.1:9120\/ws"/);
-    assert.match(connection, /Quickshell\.env\("HERMES_MENUBAR_WS_URL"\)/);
+    assert.match(connection, /"\/cybexos-hermes\/bridge\.sock"/);
     assert.match(connection, /generation !== root\.generation/);
     assert.match(connection, /retrySecs = Math\.min\(60, retrySecs \* 2\)/);
     assert.match(rpc, /function abortAll\(reason\)/);
@@ -115,15 +90,15 @@ test("the transport reconciles native WebUI conversations without replaying prom
 
 
 test("historical chats are selectable from a dropdown and no channel rail remains", () => {
-    const commonQmldir = read("Common/qmldir");
-    const popoverQmldir = read("Popovers/qmldir");
-    const inbox = read("Popovers/HermesInboxPage.qml");
+    const commonQmldir = read("qmldir");
+    const popoverQmldir = read("qmldir");
+    const inbox = read("HermesInboxPage.qml");
 
     assert.match(commonQmldir, /singleton HermesConversations/);
     assert.doesNotMatch(commonQmldir, /HermesChannels/);
     assert.doesNotMatch(popoverQmldir, /HermesChannelRail/);
-    assert.equal(fs.existsSync(shellPath("Common/HermesChannels.qml")), false);
-    assert.equal(fs.existsSync(shellPath("Popovers/HermesChannelRail.qml")), false);
+    assert.equal(fs.existsSync(shellPath("HermesChannels.qml")), false);
+    assert.equal(fs.existsSync(shellPath("HermesChannelRail.qml")), false);
     assert.match(inbox,
         /pickerRows:\s*\[HermesConversations\.newConversation\][\s\S]{0,120}?Hermes\.conversations/);
     assert.match(inbox, /ListView\s*\{[\s\S]{0,500}?cacheBuffer:\s*0/,
@@ -140,7 +115,7 @@ test("historical chats are selectable from a dropdown and no channel rail remain
 });
 
 test("new chat surfaces priority work and history stays searchable", () => {
-    const inbox = read("Popovers/HermesInboxPage.qml");
+    const inbox = read("HermesInboxPage.qml");
 
     assert.match(inbox,
         /for \(const priority of \["attention", "error", "working", "unread"\]\)/,
@@ -171,7 +146,7 @@ test("new chat surfaces priority work and history stays searchable", () => {
 });
 
 test("Hermes normal views use one toolbar with an always-available menu", () => {
-    const inbox = read("Popovers/HermesInboxPage.qml");
+    const inbox = read("HermesInboxPage.qml");
 
     assert.match(inbox, /signal setupRequested\(\)/);
     assert.match(inbox, /id:\s*actionsButton[\s\S]{0,180}?accessibleName:\s*"Hermes menu"/);
@@ -196,10 +171,10 @@ test("Hermes normal views use one toolbar with an always-available menu", () => 
 });
 
 test("remote WebUI sign-in remains primary, session-aware, and secret-safe", () => {
-    const facade = read("Common/Hermes.qml");
-    const chip = read("Bar/HermesChip.qml");
-    const popover = read("Popovers/HermesPopover.qml");
-    const auth = read("Popovers/HermesAuthPanel.qml");
+    const facade = read("Hermes.qml");
+    const chip = read("HermesChip.qml");
+    const popover = read("HermesPopover.qml");
+    const auth = read("HermesAuthPanel.qml");
 
     assert.match(facade,
         /remoteState === "connected" && remoteAuthenticated/);
@@ -220,13 +195,13 @@ test("remote WebUI sign-in remains primary, session-aware, and secret-safe", () 
 });
 
 test("streaming, tools, requests, stop, steering, and private input use conversation ids", () => {
-    const facade = read("Common/Hermes.qml");
-    const conversations = read("Common/HermesConversations.qml");
-    const composer = read("Popovers/HermesComposer.qml");
-    const request = read("Popovers/HermesRequestCard.qml");
-    const tool = read("Popovers/HermesToolCard.qml");
+    const facade = read("Hermes.qml");
+    const conversations = read("HermesConversations.qml");
+    const composer = read("HermesComposer.qml");
+    const request = read("HermesRequestCard.qml");
+    const tool = read("HermesToolCard.qml");
     const bridge = readRepo(
-        "desktop/hermes-menubar-bridge/hermes_bridge.py");
+        "bridge/hermes_bridge.py");
 
     assert.match(conversations, /Helpers\.applyMessageEvent/);
     assert.match(conversations, /Helpers\.applyToolEvent/);
@@ -250,9 +225,9 @@ test("streaming, tools, requests, stop, steering, and private input use conversa
 });
 
 test("Hermes approvals and selectors expose safe keyboard semantics", () => {
-    const request = read("Popovers/HermesRequestCard.qml");
-    const reasoning = read("Popovers/HermesInlineSelect.qml");
-    const models = read("Popovers/HermesModelPicker.qml");
+    const request = read("HermesRequestCard.qml");
+    const reasoning = read("HermesInlineSelect.qml");
+    const models = read("HermesModelPicker.qml");
 
     assert.match(request,
         /description:\s*String\(choice\.description \?\? choice\.detail/,
@@ -316,12 +291,12 @@ test("Hermes approvals and selectors expose safe keyboard semantics", () => {
 });
 
 test("Hermes history projects prose, one tool activity line, pagination, and compact long messages", () => {
-    const helpers = read("Common/HermesHelpers.js");
-    const conversations = read("Common/HermesConversations.qml");
-    const transcript = read("Popovers/HermesTranscript.qml");
-    const tool = read("Popovers/HermesToolCard.qml");
+    const helpers = read("HermesHelpers.js");
+    const conversations = read("HermesConversations.qml");
+    const transcript = read("HermesTranscript.qml");
+    const tool = read("HermesToolCard.qml");
     const bridge = readRepo(
-        "desktop/hermes-menubar-bridge/hermes_bridge.py");
+        "bridge/hermes_bridge.py");
 
     assert.match(helpers, /function renderableMessage/);
     assert.match(helpers, /return "metadata"/,
@@ -358,9 +333,9 @@ test("Hermes history projects prose, one tool activity line, pagination, and com
 });
 
 test("selected conversation failures stay visible and dismiss one occurrence", () => {
-    const facade = read("Common/Hermes.qml");
-    const conversations = read("Common/HermesConversations.qml");
-    const transcript = read("Popovers/HermesTranscript.qml");
+    const facade = read("Hermes.qml");
+    const conversations = read("HermesConversations.qml");
+    const transcript = read("HermesTranscript.qml");
 
     assert.match(conversations,
         /property var dismissedErrorSequencesByConversation:\s*\(\{\}\)/);
@@ -395,15 +370,15 @@ test("selected conversation failures stay visible and dismiss one occurrence", (
 });
 
 test("Hermes uses the compact T3-style composer with live model and reasoning controls", () => {
-    const facade = read("Common/Hermes.qml");
-    const theme = read("Common/HermesTheme.qml");
-    const composer = read("Popovers/HermesComposer.qml");
-    const inbox = read("Popovers/HermesInboxPage.qml");
-    const popover = read("Popovers/HermesPopover.qml");
-    const strip = read("Popovers/HermesSessionStrip.qml");
-    const auth = read("Popovers/HermesAuthPanel.qml");
+    const facade = read("Hermes.qml");
+    const theme = read("HermesTheme.qml");
+    const composer = read("HermesComposer.qml");
+    const inbox = read("HermesInboxPage.qml");
+    const popover = read("HermesPopover.qml");
+    const strip = read("HermesSessionStrip.qml");
+    const auth = read("HermesAuthPanel.qml");
     const bridge = readRepo(
-        "desktop/hermes-menubar-bridge/hermes_bridge.py");
+        "bridge/hermes_bridge.py");
 
     assert.match(theme, /readonly property color composerGlass:/);
     assert.match(composer, /color:\s*HermesTheme\.composerGlass/);
@@ -503,18 +478,20 @@ test("Hermes uses the compact T3-style composer with live model and reasoning co
 });
 
 test("Hermes exposes capability-gated attachments, branches, editing, and regeneration", () => {
-    const facade = read("Common/Hermes.qml");
-    const composer = read("Popovers/HermesComposer.qml");
-    const transcript = read("Popovers/HermesTranscript.qml");
-    const inbox = read("Popovers/HermesInboxPage.qml");
-    const helpers = read("Common/HermesHelpers.js");
+    const facade = read("Hermes.qml");
+    const composer = read("HermesComposer.qml");
+    const transcript = read("HermesTranscript.qml");
+    const inbox = read("HermesInboxPage.qml");
+    const helpers = read("HermesHelpers.js");
     const bridge = readRepo(
-        "desktop/hermes-menubar-bridge/hermes_bridge.py")
-        + readRepo("desktop/hermes-menubar-bridge/cybexos_hermes/auth.py")
-        + readRepo("desktop/hermes-menubar-bridge/cybexos_hermes/protocol.py");
+        "bridge/hermes_bridge.py")
+        + readRepo("bridge/cybexos_hermes/auth.py")
+        + readRepo("bridge/cybexos_hermes/protocol.py");
 
     assert.match(composer, /Hermes\.capabilities\.attachments === true/);
     assert.match(facade, /"zenity", "--file-selection", "--multiple"/);
+    assert.match(facade, /command -v zenity >\/dev\/null 2>&1 \|\| exit 127/,
+        "a missing zenity is reported, not silent");
     assert.match(composer, /Hermes\.pickAttachments\(conversationId\)/);
     assert.match(facade, /stageAttachments\(conversationId, paths\)/);
     assert.match(facade,
