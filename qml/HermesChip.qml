@@ -1,5 +1,4 @@
 import QtQuick
-import "../Common"
 
 // Hermes Agent chip: a compact agent mark followed by the highest-priority
 // live activity across conversations. Blocking requests win over failures and work;
@@ -7,7 +6,10 @@ import "../Common"
 BarChip {
     id: root
 
+    // 0 hides the activity text beside the mark (the "Status label" setting).
     property int displayMode: 2
+    // The widest the chip may draw; 0 is unbounded.
+    property real maxWidth: 0
 
     readonly property bool live: Hermes.connected && Hermes.bridgeReady
     readonly property bool needsSetup: live && !Hermes.agentReady
@@ -21,6 +23,8 @@ BarChip {
             return "disabled";
         if (Hermes.state === "connecting")
             return "connecting…";
+        if (Hermes.pythonMissing)
+            return "needs Python";
         if (!Hermes.connected)
             return "offline";
         if (!Hermes.bridgeReady)
@@ -88,6 +92,7 @@ BarChip {
     // Hermes' compact upstream mark (also used by its CLI/banner/favicon)
     // remains distinct and legible where the detailed portrait logo does not.
     Text {
+        id: markText
         anchors.verticalCenter: parent.verticalCenter
         text: "⚕"
         font.family: Theme.fontMenu
@@ -126,6 +131,13 @@ BarChip {
     Text {
         id: labelText
         visible: root.displayMode > 0
+        // The plugin slot has a fixed width (Settings → Bar, or --width):
+        // the label elides rather than overflowing it.
+        width: root.maxWidth > 0
+            ? Math.max(0, Math.min(implicitWidth, root.maxWidth - root.leftPadding
+                - root.rightPadding - markText.implicitWidth - root.spacing
+                - (root.busy ? 5 + root.spacing : 0)))
+            : implicitWidth
         anchors.verticalCenter: parent.verticalCenter
         text: root.label
         elide: Text.ElideRight

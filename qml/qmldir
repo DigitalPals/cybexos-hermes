@@ -1,0 +1,33 @@
+# Plugin-local types. Singletons need these lines; the rest are listed so
+# Widget.qml can import this directory as a module.
+singleton BrandIcons BrandIcons.qml
+singleton Hermes Hermes.qml
+singleton HermesConnection HermesConnection.qml
+singleton HermesConversations HermesConversations.qml
+singleton HermesRpc HermesRpc.qml
+singleton HermesTheme HermesTheme.qml
+singleton I18n I18n.qml
+singleton TablerIcons TablerIcons.qml
+singleton Theme Theme.qml
+ActionButton ActionButton.qml
+BarChip BarChip.qml
+BrandIcon BrandIcon.qml
+Claim Claim.qml
+HermesAuthPanel HermesAuthPanel.qml
+HermesBarControl HermesBarControl.qml
+HermesChip HermesChip.qml
+HermesComposer HermesComposer.qml
+HermesInboxPage HermesInboxPage.qml
+HermesInlineSelect HermesInlineSelect.qml
+HermesModelPicker HermesModelPicker.qml
+HermesPopover HermesPopover.qml
+HermesRequestCard HermesRequestCard.qml
+HermesSessionStrip HermesSessionStrip.qml
+HermesToolCard HermesToolCard.qml
+HermesTranscript HermesTranscript.qml
+IconButton IconButton.qml
+ScrollChrome ScrollChrome.qml
+StatusPlaceholder StatusPlaceholder.qml
+Surface Surface.qml
+Sym Sym.qml
+StateLayer StateLayer.qml

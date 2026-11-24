@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "../Common"
 
 // Blocking Hermes interaction: approvals, clarification, sudo and secret
 // prompts share one compact, non-persistent drawer. Sensitive values never

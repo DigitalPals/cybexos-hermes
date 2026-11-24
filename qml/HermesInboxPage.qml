@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "../Common"
 
 // One full-width conversation surface. Native WebUI history is exposed from
 // the header dropdown; the default selection is always the virtual new chat.

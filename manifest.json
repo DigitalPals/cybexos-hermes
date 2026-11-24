@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "digitalpals.hermes",
+  "name": "Hermes Agent",
+  "version": "1.0.0",
+  "author": "DigitalPals",
+  "license": "MIT",
+  "description": "A menubar client for a remote Hermes Agent WebUI: live activity in the bar, and a popover with your conversations, streaming chat, tool activity, approvals, model choice and file attachments. Sign in with the WebUI's URL and password; a small bundled bridge keeps the session cookie private to your account.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "activation": "on-demand",
+  "entryPoints": {
+    "barWidget": "Widget.qml"
+  },
+  "barWidget": {
+    "displayName": "Hermes Agent",
+    "description": "Remote Hermes Agent conversations and live activity.",
+    "category": "AI",
+    "defaultSection": "right",
+    "allowMultiple": false,
+    "defaults": {
+      "showLabel": true,
+      "activityDetail": "verb"
+    },
+    "schema": [
+      {
+        "key": "showLabel",
+        "type": "boolean",
+        "label": "Status label",
+        "description": "Show Hermes activity beside its icon",
+        "defaultValue": true
+      },
+      {
+        "key": "activityDetail",
+        "type": "enum",
+        "label": "Activity detail",
+        "description": "How much of the current tool activity the label shows.",
+        "defaultValue": "verb",
+        "options": [
+          { "value": "full", "label": "Full detail" },
+          { "value": "verb", "label": "Verb only" },
+          { "value": "generic", "label": "Working only" }
+        ]
+      }
+    ]
+  }
+}

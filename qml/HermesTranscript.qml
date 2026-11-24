@@ -1,8 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
-import "../Common"
-import "../Common/HermesHelpers.js" as Helpers
+import "HermesHelpers.js" as Helpers
 
 // The transcript is prose-only. Tool protocol records are projected away from
 // chat and collapsed into one ephemeral activity line that follows the newest

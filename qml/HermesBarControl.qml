@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "../Common"
 
 // One compact control on the Hermes composer bar. The popup is owned by the
 // caller so model and reasoning menus can have different presentations.

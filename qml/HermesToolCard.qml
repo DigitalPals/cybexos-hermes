@@ -1,5 +1,4 @@
 import QtQuick
-import "../Common"
 
 // The single ephemeral tool-activity line. HermesTranscript swaps its payload
 // as calls advance instead of retaining a card for every tool transition.

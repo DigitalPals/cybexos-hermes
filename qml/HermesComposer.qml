@@ -1,5 +1,4 @@
 import QtQuick
-import "../Common"
 
 // Persistent per-conversation composer. Enter sends, Shift/Ctrl+Enter adds a line,
 // slash commands travel through Hermes' slash worker/dispatcher pipeline, and a live turn swaps the

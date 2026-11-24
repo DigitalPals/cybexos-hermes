@@ -1,5 +1,4 @@
 import QtQuick
-import "../Common"
 
 // The small pill button the T3 pages use for every inline action — Expand,
 // Approve, Snooze, Stop, and the rest.

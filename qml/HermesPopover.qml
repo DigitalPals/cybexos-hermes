@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "../Common"
 
 // Full Hermes menubar mini-client: connection health, native WebUI conversation
 // history, streaming chat, tool/request activity and durable context.

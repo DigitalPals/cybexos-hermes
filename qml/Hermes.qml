@@ -14,6 +14,7 @@ Singleton {
     readonly property string state: HermesConnection.state
     readonly property string connectionError: HermesConnection.connectionError
     readonly property bool websocketsMissing: HermesConnection.websocketsMissing
+    readonly property bool pythonMissing: HermesConnection.pythonMissing
     readonly property string endpoint: HermesConnection.endpoint
     readonly property bool connected: state === "connected"
 
@@ -59,7 +60,9 @@ Singleton {
     readonly property bool attachmentPickerRunning: attachmentPicker.running
     property string attachmentPickerConversationId: ""
 
-    readonly property var opts: Settings.modOpts.hermes ?? ({})
+    // The widget's settings (manifest barWidget.schema); each widget copies
+    // its settings here, and they are the same on every output.
+    property var opts: ({})
     readonly property string activityDetail: ["full", "verb", "generic"]
         .indexOf(opts.activityDetail) >= 0 ? opts.activityDetail : "verb"
     readonly property bool toastsEnabled: opts.toasts !== false
@@ -643,7 +646,11 @@ Singleton {
         if (attachmentPicker.running || capabilities.attachments !== true)
             return false;
         attachmentPickerConversationId = conversationId;
-        attachmentPicker.command = ["zenity", "--file-selection", "--multiple",
+        // zenity is not part of every installation; say so instead of
+        // failing silently.
+        attachmentPicker.command = ["sh", "-c",
+            "command -v zenity >/dev/null 2>&1 || exit 127; exec zenity \"$@\"",
+            "zenity", "--file-selection", "--multiple",
             "--separator=\n", "--title=Attach files to Hermes"];
         attachmentPicker.running = true;
         return true;
@@ -652,6 +659,11 @@ Singleton {
     function acceptPickedAttachments(exitCode) {
         const conversationId = attachmentPickerConversationId;
         attachmentPickerConversationId = "";
+        if (exitCode === 127) {
+            HermesConversations.setError(conversationId,
+                "Attaching files needs zenity, which is not installed");
+            return;
+        }
         if (exitCode !== 0)
             return;
         const paths = attachmentPickerOutput.text.split("\n")

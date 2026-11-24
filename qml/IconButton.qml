@@ -1,5 +1,4 @@
 import QtQuick
-import "../Common"
 
 // Compact T3 header icon button. Tabler icons avoid the baseline and
 // weight inconsistencies of typographic arrows while retaining a text-only
@@ -9,8 +8,8 @@ Rectangle {
     property string symbol: ""
     // Legacy plugin API: outlines are used regardless of this value.
     property real symbolFill: 0
-    property color tint: T3Theme.textMuted
-    property int controlSize: T3Theme.iconButtonSize
+    property color tint: HermesTheme.textMuted
+    property int controlSize: HermesTheme.iconButtonSize
     // A glyph is not a label. Every call site names itself, because a
     // focus ring on an unnamed arrow is worse than no focus ring.
     property string accessibleName: ""
@@ -31,12 +30,12 @@ Rectangle {
 
     width: controlSize
     height: controlSize
-    radius: T3Theme.controlRadius
-    color: iconMouse.containsMouse || activeFocus ? T3Theme.hoverStrong : "transparent"
+    radius: HermesTheme.controlRadius
+    color: iconMouse.containsMouse || activeFocus ? HermesTheme.hoverStrong : "transparent"
     opacity: enabled ? 1 : 0.4
     activeFocusOnTab: enabled && visible
     border.width: Theme.focusWidth(activeFocus)
-    border.color: T3Theme.focus
+    border.color: HermesTheme.focus
 
     Keys.onPressed: event => {
         if (!iconButton.enabled)

@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "../Common"
 
 // Primary setup connects this client to an existing Hermes WebUI session.
 // The optional local-provider section is capability-gated and therefore absent

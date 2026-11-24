@@ -1,5 +1,4 @@
 import QtQuick
-import "../Common"
 
 // Session context docks to the composer like T3's task strip: useful state is
 // close to the next action without becoming a second header above the transcript.

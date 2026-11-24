@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "../Common"
 
 // Searchable model list for the single provider configured in Hermes. Provider
 // selection belongs in Hermes' model setup, not in this conversation control.
